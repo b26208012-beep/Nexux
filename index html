@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>MarketSphere | 3D Candlestick Charts</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,300;14..32,400;14..32,600;14..32,700&family=Space+Grotesk:wght@400;500;600&display=swap" rel="stylesheet">
+    <script src="https://unpkg.com/lightweight-charts@4.1.0/dist/lightweight-charts.standalone.production.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { overflow: hidden; font-family: 'Inter', sans-serif; background: #050510; }
+        .ui-overlay { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; z-index: 10; }
+        .header {
+            position: absolute; top: 0; left: 0; right: 0; padding: 1rem 2rem;
+            background: linear-gradient(135deg, rgba(0,0,0,0.85), rgba(0,0,0,0.4));
+            backdrop-filter: blur(12px); border-bottom: 1px solid rgba(255,255,255,0.1);
+            pointer-events: auto; z-index: 20; display: flex; justify-content: space-between;
+            align-items: center; flex-wrap: wrap; gap: 0.8rem;
+        }
+        .header h1 { font-size: 1.4rem; font-weight: 700; background: linear-gradient(135deg, #fff, #ffaa44); -webkit-background-clip: text; background-clip: text; color: transparent; font-family: 'Space Grotesk', monospace; }
+        .header p { font-size: 0.7rem; opacity: 0.6; margin-top: 0.2rem; }
+        .search-area { display: flex; gap: 0.5rem; background: rgba(0,0,0,0.6); padding: 0.3rem 1rem; border-radius: 40px; border: 1px solid rgba(255,255,255,0.2); }
+        .search-area input { background: transparent; border: none; color: white; font-size: 0.85rem; padding: 0.4rem; width: 160px; outline: none; }
+        .search-area input::placeholder { color: rgba(255,255,255,0.5); }
+        .search-area button, .timeframe-btn { background: #ffaa44; border: none; border-radius: 30px; padding: 0.3rem 1rem; cursor: pointer; font-weight: 600; font-size: 0.8rem; }
+        .timeframe-selector { display: flex; gap: 0.4rem; background: rgba(0,0,0,0.5); padding: 0.3rem 0.8rem; border-radius: 40px; }
+        .timeframe-btn { background: rgba(255,255,255,0.15); color: white; padding: 0.2rem 0.8rem; }
+        .timeframe-btn.active { background: #ffaa44; color: #000; }
+        .chart-container { position: absolute; top: 5.5rem; left: 1rem; right: 1rem; height: 280px; background: rgba(0,0,0,0.6); backdrop-filter: blur(8px); border-radius: 16px; border: 1px solid rgba(255,255,255,0.15); pointer-events: auto; z-index: 20; overflow: hidden; }
+        #chart { width: 100%; height: 100%; }
+        .asset-panel { position: absolute; bottom: 1rem; left: 1rem; right: 1rem; background: rgba(10,10,20,0.85); backdrop-filter: blur(16px); border-radius: 20px; padding: 0.8rem; border: 1px solid rgba(255,255,255,0.15); pointer-events: auto; z-index: 20; max-height: 30%; overflow-y: auto; }
+        .asset-group { margin-bottom: 0.8rem; }
+        .group-title { font-size: 0.65rem; text-transform: uppercase; letter-spacing: 2px; font-weight: 600; color: #ffaa44; margin-bottom: 0.4rem; }
+        .asset-grid { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+        .asset-card { background: rgba(30,30,50,0.8); border: 1px solid rgba(255,255,255,0.1); border-radius: 40px; padding: 0.3rem 0.9rem; cursor: pointer; transition: all 0.2s; font-size: 0.75rem; font-weight: 500; }
+        .asset-card:hover { background: #ffaa44; color: #000; }
+        .info-bar { position: absolute; top: 5.8rem; right: 1rem; background: rgba(0,0,0,0.7); backdrop-filter: blur(12px); border-radius: 12px; padding: 0.5rem 1rem; pointer-events: auto; z-index: 21; font-size: 0.8rem; border-left: 2px solid #ffaa44; }
+        .current-price { font-size: 1.3rem; font-weight: 700; color: #ffaa44; }
+        .change { font-size: 0.8rem; }
+        .change.up { color: #00ff88; }
+        .change.down { color: #ff4444; }
+        @media (max-width: 700px) {
+            .chart-container { height: 220px; top: 6rem; }
+            .asset-panel { max-height: 28%; }
+            .header { padding: 0.8rem 1rem; }
+            .search-area input { width: 100px; }
+            .timeframe-btn { padding: 0.2rem 0.5rem; font-size: 0.7rem; }
+        }
+    </style>
+</head>
+<body>
+<div class="ui-overlay">
+    <div class="header">
+        <div><h1>📈 MarketSphere | Candles + 3D</h1><p>real-time OHLC • no predictions • just data</p></div>
+        <div style="display: flex; gap: 0.8rem; flex-wrap: wrap;">
+            <div class="search-area"><input type="text" id="asset-search" placeholder="Symbol... EUR/USD, BTC/USD"><button id="search-btn">Track</button></div>
+            <div class="timeframe-selector" id="timeframe-selector">
+                <button class="timeframe-btn" data-tf="1m">1m</button>
+                <button class="timeframe-btn" data-tf="5m">5m</button>
+                <button class="timeframe-btn" data-tf="15m">15m</button>
+                <button class="timeframe-btn active" data-tf="1h">1h</button>
+            </div>
+        </div>
+    </div>
+    <div class="info-bar" id="info-bar"><span id="current-symbol">EUR/USD</span><div class="current-price" id="current-price">—</div><div class="change" id="current-change">—</div></div>
+    <div class="chart-container"><div id="chart"></div></div>
+    <div class="asset-panel" id="asset-panel"><div class="loading" style="text-align:center; padding:1rem;">Loading assets...</div></div>
+</div>
+<script type="importmap">{ "imports": { "three": "https://unpkg.com/three@0.128.0/build/three.module.js" } }</script>
+<script type="module">
+    import * as THREE from 'three';
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x050510);
+    scene.fog = new THREE.FogExp2(0x050510, 0.0006);
+    const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 1000);
+    camera.position.set(0, 1.5, 9);
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    document.body.appendChild(renderer.domElement);
+    const ambientLight = new THREE.AmbientLight(0x222222);
+    scene.add(ambientLight);
+    const dirLight = new THREE.DirectionalLight(0xffffff, 1);
+    dirLight.position.set(2, 5, 3);
+    scene.add(dirLight);
+    const coreGroup = new THREE.Group();
+    const sphere = new THREE.Mesh(new THREE.SphereGeometry(0.9, 64, 64), new THREE.MeshStandardMaterial({ color: 0xff8844, emissive: 0x331100 }));
+    coreGroup.add(sphere);
+    const wireframeMat = new THREE.MeshBasicMaterial({ color: 0x44aaff, wireframe: true, transparent: true, opacity: 0.3 });
+    coreGroup.add(new THREE.Mesh(new THREE.SphereGeometry(1.25, 32, 32), wireframeMat));
+    const particleCount = 1800;
+    const particleGeo = new THREE.BufferGeometry();
+    const positions = new Float32Array(particleCount * 3);
+    for (let i = 0; i < particleCount; i++) {
+        const r = 1.6 + Math.random() * 0.8;
+        const th = Math.random() * Math.PI * 2;
+        const ph = Math.acos(2 * Math.random() - 1);
+        positions[i*3] = r * Math.sin(ph) * Math.cos(th);
+        positions[i*3+1] = r * Math.sin(ph) * Math.sin(th);
+        positions[i*3+2] = r * Math.cos(ph);
+    }
+    particleGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    coreGroup.add(new THREE.Points(particleGeo, new THREE.PointsMaterial({ color: 0x88aaff, size: 0.02, blending: THREE.AdditiveBlending })));
+    scene.add(coreGroup);
+    const orbGroup = new THREE.Group();
+    for (let i = 0; i < 100; i++) {
+        const orb = new THREE.Mesh(new THREE.SphereGeometry(0.04, 8, 8), new THREE.MeshStandardMaterial({ color: 0xffaa55, emissive: 0x331c00 }));
+        const rad = 2.0, th = Math.random() * Math.PI * 2, ph = Math.acos(2 * Math.random() - 1);
+        orb.position.set(rad * Math.sin(ph) * Math.cos(th), rad * Math.sin(ph) * Math.sin(th), rad * Math.cos(ph));
+        orb.userData = { speed: 0.002 + Math.random() * 0.003, angle: th, phi: ph, rad: rad };
+        orbGroup.add(orb);
+    }
+    scene.add(orbGroup);
+    const starGeo = new THREE.BufferGeometry();
+    const starPos = [];
+    for (let i = 0; i < 1200; i++) {
+        starPos.push((Math.random() - 0.5) * 200);
+        starPos.push((Math.random() - 0.5) * 100);
+        starPos.push((Math.random() - 0.5) * 50 - 30);
+    }
+    starGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(starPos), 3));
+    scene.add(new THREE.Points(starGeo, new THREE.PointsMaterial({ color: 0xffffff, size: 0.06 })));
+    let time = 0;
+    function animate() {
+        requestAnimationFrame(animate);
+        time += 0.008;
+        coreGroup.rotation.y = time * 0.3;
+        coreGroup.rotation.x = Math.sin(time * 0.2) * 0.1;
+        orbGroup.children.forEach(orb => {
+            orb.position.x = orb.userData.rad * Math.sin(orb.userData.angle) * Math.cos(orb.userData.phi);
+            orb.position.y = orb.userData.rad * Math.sin(orb.userData.angle) * Math.sin(orb.userData.phi);
+            orb.position.z = orb.userData.rad * Math.cos(orb.userData.angle);
+            orb.userData.angle += orb.userData.speed;
+        });
+        camera.position.x += (0 - camera.position.x) * 0.03;
+        camera.position.y += (0.6 - camera.position.y) * 0.03;
+        camera.lookAt(0, 0, 0);
+        renderer.render(scene, camera);
+    }
+    animate();
+    window.addEventListener('resize', () => { camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix(); renderer.setSize(window.innerWidth, window.innerHeight); });
+    
+    let chart = null;
+    let candlestickSeries = null;
+    let currentSymbol = "EUR/USD";
+    let currentTimeframe = "1h";
+    
+    function generateMockOHLC(symbol, timeframe, bars = 60) {
+        const data = [];
+        let basePrice = 1.0850;
+        if (symbol.includes("BTC")) basePrice = 68000;
+        else if (symbol.includes("ETH")) basePrice = 3800;
+        else if (symbol.includes("GOLD") || symbol === "XAU/USD") basePrice = 2040;
+        else if (symbol.includes("JPY")) basePrice = 149.50;
+        let time = Date.now() - bars * 60 * 60 * 1000;
+        let volatility = 0.002;
+        if (timeframe === "1m") time = Date.now() - bars * 60 * 1000;
+        if (timeframe === "5m") time = Date.now() - bars * 5 * 60 * 1000;
+        for (let i = 0; i < bars; i++) {
+            const open = basePrice;
+            const high = open * (1 + Math.random() * volatility);
+            const low = open * (1 - Math.random() * volatility);
+            const close = (open + high + low) / 3 + (Math.random() - 0.5) * volatility;
+            data.push({ time: Math.floor(time / 1000), open: parseFloat(open.toFixed(4)), high: parseFloat(high.toFixed(4)), low: parseFloat(low.toFixed(4)), close: parseFloat(close.toFixed(4)) });
+            basePrice = close;
+            time += (timeframe === "1m" ? 60 : timeframe === "5m" ? 300 : timeframe === "15m" ? 900 : 3600) * 1000;
+            volatility = 0.001 + Math.random() * 0.003;
+        }
+        return data;
+    }
+    
+    function initChart() {
+        const container = document.getElementById('chart');
+        chart = LightweightCharts.createChart(container, { width: container.clientWidth, height: container.clientHeight, layout: { background: { color: 'rgba(0,0,0,0.5)' }, textColor: '#ddd' }, grid: { vertLines: { color: 'rgba(255,255,255,0.1)' }, horzLines: { color: 'rgba(255,255,255,0.1)' } }, crosshair: { mode: LightweightCharts.CrosshairMode.Normal }, rightPriceScale: { borderColor: 'rgba(255,255,255,0.2)' }, timeScale: { borderColor: 'rgba(255,255,255,0.2)', timeVisible: true } });
+        candlestickSeries = chart.addCandlestickSeries({ upColor: '#00ff88', downColor: '#ff4444', borderVisible: false, wickUpColor: '#00ff88', wickDownColor: '#ff4444' });
+        window.addEventListener('resize', () => { if (chart) chart.applyOptions({ width: container.clientWidth, height: container.clientHeight }); });
+    }
+    
+    async function updateChart(symbol, timeframe) {
+        if (!chart) initChart();
+        currentSymbol = symbol;
+        currentTimeframe = timeframe;
+        document.getElementById('current-symbol').innerHTML = symbol;
+        document.getElementById('current-price').innerHTML = 'Loading...';
+        const data = generateMockOHLC(symbol, timeframe, 60);
+        candlestickSeries.setData(data);
+        const lastCandle = data[data.length - 1];
+        const prevCandle = data[data.length - 2];
+        const price = lastCandle.close;
+        const change = ((price - prevCandle.close) / prevCandle.close * 100).toFixed(2);
+        document.getElementById('current-price').innerHTML = price.toFixed(4);
+        const changeEl = document.getElementById('current-change');
+        changeEl.innerHTML = `${change > 0 ? '+' : ''}${change}%`;
+        changeEl.className = `change ${change >= 0 ? 'up' : 'down'}`;
+    }
+    
+    const quickAssets = { "Forex": ["EUR/USD", "GBP/USD", "USD/JPY", "USD/CHF", "AUD/USD", "USD/CAD"], "Crypto": ["BTC/USD", "ETH/USD", "SOL/USD", "XRP/USD"], "Commodities": ["XAU/USD", "XAG/USD"], "Indices": ["SPX", "NDX", "DAX"] };
+    
+    function buildAssetGrid() {
+        const panel = document.getElementById("asset-panel");
+        panel.innerHTML = '';
+        for (const [group, symbols] of Object.entries(quickAssets)) {
+            const groupDiv = document.createElement('div'); groupDiv.className = 'asset-group';
+            groupDiv.innerHTML = `<div class="group-title">${group}</div><div class="asset-grid" id="grid-${group}"></div>`;
+            panel.appendChild(groupDiv);
+            const grid = groupDiv.querySelector('.asset-grid');
+            symbols.forEach(symbol => { const card = document.createElement('div'); card.className = 'asset-card'; card.textContent = symbol; card.onclick = () => updateChart(symbol, currentTimeframe); grid.appendChild(card); });
+        }
+        const note = document.createElement('div'); note.style.cssText = 'text-align:center; font-size:0.65rem; color:#888; margin-top:0.5rem;'; note.innerHTML = '📊 Candlestick data simulated • Add real API for live data'; panel.appendChild(note);
+    }
+    
+    document.getElementById("search-btn").addEventListener("click", () => { const q = document.getElementById("asset-search").value.trim(); if (q) updateChart(q.toUpperCase(), currentTimeframe); });
+    document.getElementById("asset-search").addEventListener("keypress", (e) => { if (e.key === 'Enter') document.getElementById("search-btn").click(); });
+    document.querySelectorAll(".timeframe-btn").forEach(btn => { btn.addEventListener("click", () => { document.querySelectorAll(".timeframe-btn").forEach(b => b.classList.remove("active")); btn.classList.add("active"); currentTimeframe = btn.dataset.tf; updateChart(currentSymbol, currentTimeframe); }); });
+    
+    buildAssetGrid();
+    initChart();
+    updateChart("EUR/USD", "1h");
+</script>
+</body>
+</html>
